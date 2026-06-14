@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
     <key>API_BASE_URL</key>
-    <string></string>
+    <string>https://festumapi.onrender.com</string>
     <key>APP_ENV</key>
     <string></string>
     <key>CFBundleDevelopmentRegion</key>
@@ -28,6 +28,8 @@
     <true/>
     <key>UIRequiresFullScreen</key>
     <true/>
+    <key>NSPhotoLibraryUsageDescription</key>
+    <string>Festum usa tus fotos para subir imagenes de servicios y productos.</string>
     <key>NSAppTransportSecurity</key>
     <dict>
         <key>NSAllowsLocalNetworking</key>

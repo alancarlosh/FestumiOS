@@ -48,8 +48,67 @@ final class APIClient {
         try await requestJSON(path, method: "POST", body: body)
     }
 
+    func patchJSON<Body: Encodable>(_ path: String, body: Body) async throws -> Any? {
+        try await requestJSON(path, method: "PATCH", body: body)
+    }
+
+    func putJSON<Body: Encodable>(_ path: String, body: Body) async throws -> Any? {
+        try await requestJSON(path, method: "PUT", body: body)
+    }
+
     func deleteJSON(_ path: String) async throws -> Any? {
         try await requestJSON(path, method: "DELETE", body: Optional<String>.none)
+    }
+
+    func deleteJSON<Body: Encodable>(_ path: String, body: Body) async throws -> Any? {
+        try await requestJSON(path, method: "DELETE", body: body)
+    }
+
+    func uploadMultipart(
+        _ path: String,
+        fileData: Data,
+        fileName: String,
+        mimeType: String,
+        fields: [String: String] = [:]
+    ) async throws -> Any? {
+        let boundary = "Boundary-\(UUID().uuidString)"
+        guard let url = URL(string: baseURL.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + path) else {
+            throw APIError.invalidURL
+        }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let token = tokenProvider(), !token.isEmpty {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        request.httpBody = Self.multipartBody(
+            boundary: boundary,
+            fileData: fileData,
+            fileName: fileName,
+            mimeType: mimeType,
+            fields: fields
+        )
+
+        do {
+            let (data, response) = try await session.data(for: request)
+            guard let httpResponse = response as? HTTPURLResponse else {
+                throw APIError.invalidResponse
+            }
+            if httpResponse.statusCode == 401 {
+                throw APIError.unauthorized
+            }
+            guard (200..<300).contains(httpResponse.statusCode) else {
+                throw APIError.server(statusCode: httpResponse.statusCode, message: Self.extractMessage(from: data))
+            }
+            guard !data.isEmpty else { return nil }
+            return try JSONSerialization.jsonObject(with: data)
+        } catch let apiError as APIError {
+            throw apiError
+        } catch {
+            throw APIError.transport(error)
+        }
     }
 
     func patch<Body: Encodable, Response: Decodable>(_ path: String, body: Body) async throws -> Response {
@@ -58,6 +117,31 @@ final class APIClient {
 
     func delete<Body: Encodable, Response: Decodable>(_ path: String, body: Body? = nil) async throws -> Response {
         try await request(path, method: "DELETE", body: body)
+    }
+
+    private static func multipartBody(
+        boundary: String,
+        fileData: Data,
+        fileName: String,
+        mimeType: String,
+        fields: [String: String]
+    ) -> Data {
+        var data = Data()
+        let lineBreak = "\r\n"
+
+        for (key, value) in fields {
+            data.append("--\(boundary)\(lineBreak)".data(using: .utf8)!)
+            data.append("Content-Disposition: form-data; name=\"\(key)\"\(lineBreak + lineBreak)".data(using: .utf8)!)
+            data.append("\(value)\(lineBreak)".data(using: .utf8)!)
+        }
+
+        data.append("--\(boundary)\(lineBreak)".data(using: .utf8)!)
+        data.append("Content-Disposition: form-data; name=\"file\"; filename=\"\(fileName)\"\(lineBreak)".data(using: .utf8)!)
+        data.append("Content-Type: \(mimeType)\(lineBreak + lineBreak)".data(using: .utf8)!)
+        data.append(fileData)
+        data.append(lineBreak.data(using: .utf8)!)
+        data.append("--\(boundary)--\(lineBreak)".data(using: .utf8)!)
+        return data
     }
 
     private func requestJSON<Body: Encodable>(

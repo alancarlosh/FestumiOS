@@ -1,6 +1,8 @@
 import Foundation
 
 enum AppEnvironment {
+    private static let backendURL = URL(string: "https://festumapi.onrender.com")!
+
     enum Kind: String {
         case dev
         case staging
@@ -31,11 +33,11 @@ enum AppEnvironment {
 
         switch kind {
         case .dev:
-            return URL(string: "http://127.0.0.1:8000")!
+            return backendURL
         case .staging:
-            return URL(string: "https://staging-api.example.com")!
+            return backendURL
         case .prod:
-            return URL(string: "https://18.219.37.43")!
+            return backendURL
         }
     }
 }
